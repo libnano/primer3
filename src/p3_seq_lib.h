@@ -73,6 +73,41 @@ typedef struct seq_lib {
 seq_lib *
 read_and_create_seq_lib(const char *filename, const char* errfrag);
 
+/*
+ * The next three functions create a seq_lib from sequences in memory:
+ * create an empty one, add the sequences, and finally add the reverse
+ * complements, which choose_primers() needs. The seq_lib can then be
+ * used as repeat_lib in the global settings, which own it from then on.
+ */
+
+/* Returns NULL on ENOMEM. */
+seq_lib *
+create_empty_seq_lib(void);
+
+/*
+ * Adds a copy of seq. seq_id_plus is the text of a fasta id line without
+ * the '>'; as in a file, a '*' starts the weight of the sequence, for
+ * example "ALU*2.5". errfrag describes the library in warnings and can
+ * be NULL. White space in seq is removed; other unrecognized characters
+ * become N and add a message to lib->warning.
+ * Returns 0 on success, 1 if the sequence is empty, the weight is
+ * illegal or reverse_complement_seq_lib() was already called, with a
+ * message in lib->error, and -1 on ENOMEM. After an error, the lib can
+ * only be destroyed.
+ */
+int
+add_seq_to_seq_lib(seq_lib *lib,
+                   const char *seq,
+                   const char *seq_id_plus,
+                   const char *errfrag);
+
+/*
+ * Adds the reverse complement of every sequence. Returns 0 on success
+ * and -1 on ENOMEM. A second call does nothing.
+ */
+int
+reverse_complement_seq_lib(seq_lib *lib);
+
 void
 destroy_seq_lib(seq_lib *lib);
 
