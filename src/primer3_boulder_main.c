@@ -55,6 +55,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 static void   print_usage(FILE *out);
 static void   exit_ok_after_output(void);
 static void   out_of_memory_exit(void);
+static void   exit_on_error(int exit_code);
 static void   validate_kmer_lists_path();
 
 /* Other global variables. */
@@ -297,7 +298,7 @@ main(int argc, char *argv[])
     if (format_output) {
         format_error(stdout, sarg->sequence_name, fatal_parse_err.data);
     } else {
-        print_boulder_error(fatal_parse_err.data);
+        exit_on_error(print_boulder_error(fatal_parse_err.data));
     }
     fprintf(stderr, "%s: %s\n",
               pr_program_name, fatal_parse_err.data);
@@ -312,7 +313,7 @@ main(int argc, char *argv[])
         format_error(stdout, sarg->sequence_name,
                      nonfatal_parse_err.data);
     } else {
-        print_boulder_error(nonfatal_parse_err.data);
+        exit_on_error(print_boulder_error(nonfatal_parse_err.data));
     }
   }
 
@@ -386,7 +387,7 @@ main(int argc, char *argv[])
       if (format_output) {
         format_error(stdout, sarg->sequence_name, fatal_parse_err.data);
       } else {
-        print_boulder_error(fatal_parse_err.data);
+        exit_on_error(print_boulder_error(fatal_parse_err.data));
       }
       fprintf(stderr, "%s: %s\n",
               pr_program_name, fatal_parse_err.data);
@@ -413,7 +414,7 @@ main(int argc, char *argv[])
         format_error(stdout, sarg->sequence_name,
                      nonfatal_parse_err.data);
       } else {
-        print_boulder_error(nonfatal_parse_err.data);
+        exit_on_error(print_boulder_error(nonfatal_parse_err.data));
       }
       goto loop_wrap_up;
     }
@@ -444,9 +445,9 @@ main(int argc, char *argv[])
                      "Need SEQUENCE_ID if P3_FILE_FLAG is not 0");
       } else {
         if (!pr_is_empty(&warnings)) {
-          print_boulder_warning(warnings.data);
+          exit_on_error(print_boulder_warning(warnings.data));
         }
-        print_boulder_error("Need SEQUENCE_ID if P3_FILE_FLAG is not 0");
+        exit_on_error(print_boulder_error("Need SEQUENCE_ID if P3_FILE_FLAG is not 0"));
       }
       goto loop_wrap_up;
     }
@@ -520,8 +521,8 @@ main(int argc, char *argv[])
                           read_boulder_record_res.explain_flag);
     } else {
       /* Use boulder output */
-      print_boulder(global_pa, sarg, retval,
-                    read_boulder_record_res.explain_flag);
+      exit_on_error(print_boulder(global_pa, sarg, retval,
+                                  read_boulder_record_res.explain_flag));
     }
 
   loop_wrap_up: /* Here the failed loops join in again */
@@ -607,6 +608,16 @@ out_of_memory_exit(void)
 }
 
 /* Print out copyright and a short usage message*/
+/* The argument is what a print_boulder...() function returned; it has
+   already reported the error. */
+static void
+exit_on_error(int exit_code)
+{
+  if (P3_EXIT_OK != exit_code) {
+    exit(exit_code);
+  }
+}
+
 static void
 print_usage(FILE *out)
 {
