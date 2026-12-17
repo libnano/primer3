@@ -71,6 +71,24 @@ int read_boulder_record(FILE *file_input,
                         pr_append_str *warnings,
                         read_boulder_record_results *);
 
+/*
+ * Like read_boulder_record(), but read from the NUL-terminated string
+ * *input, so that a program that uses the library needs no temporary
+ * file. *input itself is not changed; the pointer is moved behind the
+ * record, so the next call reads the next record. Return 0 if *input
+ * is at its end, and 1 otherwise.
+ */
+int read_boulder_record_from_string(const char **input,
+                                    const int *strict_tags,
+                                    int echo_output,
+                                    const p3_file_type read_file_type,
+                                    p3_global_settings *pa,
+                                    seq_args *sarg,
+                                    pr_append_str *fatal_err,
+                                    pr_append_str *nonfatal_err,
+                                    pr_append_str *warnings,
+                                    read_boulder_record_results *);
+
 /* Read the header lines and the first record of file_name. Return 1
    if a record was read, otherwise 0. Errors are reported in fatal_err
    and nonfatal_err. */
