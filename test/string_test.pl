@@ -112,6 +112,10 @@ $out = `$exe string_empty_input.tmp`;
 $status = $? >> 8;
 report($status == 3 && $out eq '', "exit code $status, output: $out");
 
+print "independent settings... ";
+report(system("$exe --independent") == 0,
+       "the settings of one record changed those of the next");
+
 print $all_ok ? "Passed all tests - [OK]\n\n\n"
               : "At least one test failed - [FAILED]\n\n\n";
 exit($all_ok ? 0 : 1);

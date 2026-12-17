@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "read_boulder.h"
 #include "print_boulder.h"
 #include "p3_exit_codes.h"
@@ -92,6 +93,48 @@ read_file(const char *file_name)
   return text;
 }
 
+/* Records read into different settings must not affect each other: after
+   a check_primers record, the next settings keep their own flags.
+   Returns 1 if they do. */
+static int
+settings_are_independent(void)
+{
+  const int strict_tags = 1;
+  const char *check =
+    "PRIMER_TASK=check_primers\nPRIMER_PICK_INTERNAL_OLIGO=1\n"
+    "SEQUENCE_PRIMER=ACGTACGTACGTACGTACGT\n=\n";
+  const char *empty = "SEQUENCE_ID=x\n=\n";
+  const char *input[2];
+  p3_global_settings *pa;
+  seq_args *sa;
+  pr_append_str fatal_err, nonfatal_err, warnings;
+  read_boulder_record_results res = {0, 0};
+  int i, pick_internal = 0;
+
+  input[0] = check;
+  input[1] = empty;
+  for (i = 0; i < 2; i++) {
+    init_pr_append_str(&fatal_err);
+    init_pr_append_str(&nonfatal_err);
+    init_pr_append_str(&warnings);
+    pa = p3_create_global_settings();
+    sa = create_seq_arg();
+    if (NULL == pa || NULL == sa) {
+      out_of_memory_exit();
+    }
+    read_boulder_record_from_string(&input[i], &strict_tags, 0,
+                                    all_parameters, pa, sa, &fatal_err,
+                                    &nonfatal_err, &warnings, &res);
+    pick_internal = pa->pick_internal_oligo;
+    destroy_seq_args(sa);
+    p3_destroy_global_settings(pa);
+    destroy_pr_append_str_data(&fatal_err);
+    destroy_pr_append_str_data(&nonfatal_err);
+    destroy_pr_append_str_data(&warnings);
+  }
+  return pick_internal == 0;
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -107,8 +150,14 @@ main(int argc, char *argv[])
   read_boulder_record_results res = {0, 0};
 
   if (argc != 2) {
-    fprintf(stderr, "USAGE: %s input_file\n", argv[0]);
+    fprintf(stderr, "USAGE: %s input_file | --independent\n", argv[0]);
     return P3_EXIT_USAGE;
+  }
+  if (!strcmp(argv[1], "--independent")) {
+    if (settings_are_independent()) {
+      return P3_EXIT_OK;
+    }
+    return 1;
   }
   text = read_file(argv[1]);
   next = text;

@@ -331,6 +331,15 @@ typedef struct p3_global_settings {
   int    pick_right_primer;
   int    pick_internal_oligo;
 
+  /* check_primers derives the picking flags from the oligos of each
+     record. read_boulder_record() keeps the flags the user set here and
+     restores them at the start of the next record, so that they don't
+     carry over into later records with another task. */
+  int    saved_pick_valid;
+  int    saved_pick_left;
+  int    saved_pick_right;
+  int    saved_pick_intl;
+
   int    rev_comp_internal_oligo_g_c; /* Reverse internal oligos with more Gs
                                          than Cs to reduce quenching */
   int    no_internal_oligo_5_G; /* Do not pick internal oligos with a G on

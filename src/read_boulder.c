@@ -114,13 +114,6 @@ static int    parse_seq_quality(char *, seq_args *);
 
 static const char *pr_program_name = "Program name is probably primer3_core";
 
-/* check_primers derives the picking flags from the oligos of each
-   record. The flags the user set are kept here and restored at the
-   start of the next record, so that they don't carry over into later
-   records with another task. */
-static int saved_pick_valid = 0;
-static int saved_pick_left, saved_pick_right, saved_pick_intl;
-
 /* 
  * See read_boulder.h for description.
  */
@@ -347,11 +340,11 @@ read_record(record_source *source,
   non_fatal_err = nonfatal_parse_err;
 
   /* Undo the picking flags that a check_primers record set */
-  if (saved_pick_valid && file_type != settings) {
-    pa->pick_left_primer = saved_pick_left;
-    pa->pick_right_primer = saved_pick_right;
-    pa->pick_internal_oligo = saved_pick_intl;
-    saved_pick_valid = 0;
+  if (pa->saved_pick_valid && file_type != settings) {
+    pa->pick_left_primer = pa->saved_pick_left;
+    pa->pick_right_primer = pa->saved_pick_right;
+    pa->pick_internal_oligo = pa->saved_pick_intl;
+    pa->saved_pick_valid = 0;
   }
 
   while (((s = read_source_line(source)) != NULL) && (strcmp(s,"="))) {
@@ -998,10 +991,10 @@ read_record(record_source *source,
      a settings file. The user's flags are restored at the start of
      the next record. */
   if (pa->primer_task == check_primers) {
-    saved_pick_left = pa->pick_left_primer;
-    saved_pick_right = pa->pick_right_primer;
-    saved_pick_intl = pa->pick_internal_oligo;
-    saved_pick_valid = 1;
+    pa->saved_pick_left = pa->pick_left_primer;
+    pa->saved_pick_right = pa->pick_right_primer;
+    pa->saved_pick_intl = pa->pick_internal_oligo;
+    pa->saved_pick_valid = 1;
     pa->pick_left_primer = (sa->left_input != NULL);
     pa->pick_right_primer = (sa->right_input != NULL);
     pa->pick_internal_oligo = (sa->internal_input != NULL);
