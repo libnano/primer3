@@ -41,6 +41,7 @@ void *safe_realloc(void *ptr, size_t n, jmp_buf _jmp_buf, thal_results *o);
 
    The files stay open for all thal() calls of the process; see
    thal_trace.c. dpt_dump_close() ends one thal() call. */
+int dpt_dump_wanted(void);
 void dpt_dump_close(void);
 void dpt_dump(struct dpt_entry **dpt, int len1, int len2,
               int is_hairpin, const char *label);

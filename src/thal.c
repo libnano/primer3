@@ -97,7 +97,7 @@ struct tracer {
  /* calc-s thermod values into dynamic progr table (dimer) */
 static void fillMatrix_dimer(int maxLoop, struct dpt_entry **dpt, double salt_S,
                                  const unsigned char *numSeq1, const unsigned char *numSeq2, int oligo1_len,
-                                 int oligo2_len, thal_results* o);
+                                 int oligo2_len, thal_results* o, int dump);
 static void calc_bulge_internal_dimer(int ii, int jj, int i, int j, double* EntropyEnthalpy,
                                  const struct dpt_entry* const *dpt, double salt_S,
                                  const unsigned char *numSeq1, const unsigned char *numSeq2);
@@ -117,10 +117,11 @@ static void RSH(int i, int j, double* EntropyEnthalpy,
 //Functions for hairpin calculation
 //=====================================================================================
 static void initMatrix_monomer(struct dpt_entry **dpt, const unsigned char *numSeq1,
-                              int oligo1_len); /* initiates thermodynamic parameter tables of entropy and enthalpy for monomer */
+                              int oligo1_len, int dump); /* initiates thermodynamic parameter tables of entropy and enthalpy for monomer */
  /* calcs thermod values into dynamic progr table (monomer) */
 static void fillMatrix_monomer(int maxLoop, struct dpt_entry **dpt, double salt_S,
-                              const unsigned char *numSeq1, int oligo1_len, thal_results* o);
+                              const unsigned char *numSeq1, int oligo1_len, thal_results* o,
+                              int dump);
 static void calc_bulge_internal_monomer(int ii, int jj, int i, int j, double* EntropyEnthalpy, int traceback, int maxLoop,
                                     const struct dpt_entry* const *dpt, double salt_S,
                                     const unsigned char *numSeq1);
@@ -197,7 +198,10 @@ thal(const unsigned char *oligo_f,
    unsigned char *oligo1 = NULL;
    unsigned char *oligo2 = NULL;
    struct dpt_entry **dpt = NULL;
+   int dump; /* THAL_DPT_DUMP_MD or THAL_DPT_DUMP_JSON is set */
    if (NULL == o) return; /* Leave it to the caller to crash */
+   /* Read the variables once per call, not after every row */
+   dump = dpt_dump_wanted();
    strcpy(o->msg, "");
    o->temp = THAL_ERROR_SCORE;
    /* These values stay if there is no structure */
@@ -284,10 +288,12 @@ thal(const unsigned char *oligo_f,
       double *hend5 = (double*) safe_malloc((oligo1_len + 1) * sizeof(double), _jmp_buf, o);
       double *send5 = (double*) safe_malloc((oligo1_len + 1) * sizeof(double), _jmp_buf, o);
       int *bp = (int*) safe_calloc(oligo1_len, sizeof(int), _jmp_buf, o);
-      initMatrix_monomer(dpt, numSeq1, oligo1_len);
-      fillMatrix_monomer(a->maxLoop, dpt, salt_S, numSeq1, oligo1_len, o);
+      initMatrix_monomer(dpt, numSeq1, oligo1_len, dump);
+      fillMatrix_monomer(a->maxLoop, dpt, salt_S, numSeq1, oligo1_len, o, dump);
       calc_terminal_bp((const struct dpt_entry **)dpt, send5, hend5, RC, numSeq1, oligo1_len);
-      send5_dump(send5, hend5, oligo1_len, "after calc_terminal_bp");
+      if (dump) {
+         send5_dump(send5, hend5, oligo1_len, "after calc_terminal_bp");
+      }
       mh = hend5[oligo1_len];
       ms = send5[oligo1_len];
       for (int i = 0; i < oligo1_len; ++i) bp[i] = 0;
@@ -332,7 +338,7 @@ thal(const unsigned char *oligo_f,
       double salt_S = saltCorrectS(a->mv, a->dv, a->dntp);
       ps1 = (int*) safe_calloc(oligo1_len, sizeof(int), _jmp_buf, o);
       ps2 = (int*) safe_calloc(oligo2_len, sizeof(int), _jmp_buf, o);
-      fillMatrix_dimer(a->maxLoop, dpt, salt_S, numSeq1, numSeq2, oligo1_len, oligo2_len, o);
+      fillMatrix_dimer(a->maxLoop, dpt, salt_S, numSeq1, numSeq2, oligo1_len, oligo2_len, o, dump);
       /* calculate terminal basepairs */
       bestI = bestJ = 1; 
       G1 = bestG = _INFINITY;
@@ -409,7 +415,7 @@ thal(const unsigned char *oligo_f,
 
 static void fillMatrix_dimer(int maxLoop, struct dpt_entry **dpt, double salt_S,
                                  const unsigned char *numSeq1, const unsigned char *numSeq2, int oligo1_len,
-                                 int oligo2_len, thal_results* o)
+                                 int oligo2_len, thal_results* o, int dump)
 {
    int d, i, j, ii, jj;
    double SH[2];
@@ -474,7 +480,7 @@ static void fillMatrix_dimer(int maxLoop, struct dpt_entry **dpt, double salt_S,
             } /* if */
          }
       } /* for */
-      {
+      if (dump) {
          char _lbl[64];
          snprintf(_lbl, sizeof _lbl, "fillMatrix_dimer after row i=%d", i);
          dpt_dump(dpt, oligo1_len, oligo2_len, 0, _lbl);
@@ -700,7 +706,8 @@ RSH(int i, int j, double* EntropyEnthalpy, const unsigned char *numSeq1, const u
 //=====================================================================================
 
 static void 
-initMatrix_monomer(struct dpt_entry **dpt, const unsigned char *numSeq1, int oligo1_len)
+initMatrix_monomer(struct dpt_entry **dpt, const unsigned char *numSeq1, int oligo1_len,
+                   int dump)
 {
    int i, j;
    for (i = 1; i <= oligo1_len; ++i){
@@ -716,10 +723,13 @@ initMatrix_monomer(struct dpt_entry **dpt, const unsigned char *numSeq1, int oli
        dpt[i][j].tb_j = -1;
       }
    }
-   dpt_dump(dpt, oligo1_len, oligo1_len, 1, "initMatrix_monomer");
+   if (dump) {
+      dpt_dump(dpt, oligo1_len, oligo1_len, 1, "initMatrix_monomer");
+   }
 }
 static void
-fillMatrix_monomer(int maxLoop, struct dpt_entry **dpt, double salt_S, const unsigned char *numSeq1, int oligo1_len, thal_results* o)
+fillMatrix_monomer(int maxLoop, struct dpt_entry **dpt, double salt_S, const unsigned char *numSeq1, int oligo1_len, thal_results* o,
+                   int dump)
 {
    int i, j;
    double SH[2];
@@ -762,7 +772,7 @@ fillMatrix_monomer(int maxLoop, struct dpt_entry **dpt, double salt_S, const uns
             dpt[i][j].h = SH[1];
         }
       }
-      {
+      if (dump) {
          char _lbl[64];
          snprintf(_lbl, sizeof _lbl, "fillMatrix_monomer after outer j=%d", j);
          dpt_dump(dpt, oligo1_len, oligo1_len, 1, _lbl);
