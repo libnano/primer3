@@ -13,7 +13,11 @@
 #endif
 #include <fcntl.h>
 #include <math.h>
+#ifdef _WIN32
+#include <io.h>      /* access(); the Microsoft compiler has no unistd.h */
+#else
 #include <unistd.h>
+#endif
 #include <errno.h>
 
 #include "libprimer3.h"
