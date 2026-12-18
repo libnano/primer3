@@ -95,6 +95,7 @@ ifeq ($(TESTOPTS),--windows)
 	OLIGOTM_EXE     = oligotm.exe
 	AMPLICONTM_EXE  = amplicon3_core.exe
 	MASKER_EXE      = primer3_masker.exe
+	OUTPUT_TEST_EXE = output_record_test.exe
 else
 	PRIMER_EXE      = primer3_core
 	NTDPAL_EXE      = ntdpal
@@ -102,6 +103,7 @@ else
 	OLIGOTM_EXE     = oligotm
 	AMPLICONTM_EXE  = amplicon3_core
 	MASKER_EXE      = primer3_masker
+	OUTPUT_TEST_EXE = output_record_test
 endif
 LIBOLIGOTM      = liboligotm.a
 LIBAMPTM        = libamplicontm.a
@@ -130,13 +132,16 @@ example_files=example.for example.rev example.int
 
 EXES=$(PRIMER_EXE) $(NTDPAL_EXE) $(NTTHAL_EXE) $(AMPLICONTM_EXE) $(OLIGOTM_EXE) $(MASKER_EXE)
 
-all: $(EXES) $(LIBRARIES)
+# Programs that only ../test needs; they are not installed
+TEST_EXES=$(OUTPUT_TEST_EXE)
+
+all: $(EXES) $(LIBRARIES) $(TEST_EXES)
 
 clean_src:
 ifeq ($(TESTOPTS),--windows)
-	-del /Q /F *.o *.d $(EXES) *~ $(LIBRARIES) $(example_files) core ..\*~
+	-del /Q /F *.o *.d $(EXES) $(TEST_EXES) *~ $(LIBRARIES) $(example_files) core ..\*~
 else
-	-rm -f *.o *.d $(EXES) *~ $(LIBRARIES) $(example_files) core ../*~
+	-rm -f *.o *.d $(EXES) $(TEST_EXES) *~ $(LIBRARIES) $(example_files) core ../*~
 endif
 
 clean: clean_src
@@ -190,6 +195,9 @@ $(AMPLICONTM_EXE): amplicontm_main.o $(LIBAMPTM)
 
 $(MASKER_EXE): masker_main.o $(LIBRARIES)
 	$(CXX) $(ALL_CXXFLAGS) -lstdc++ $(ALL_LDFLAGS) -o $@ masker_main.o $(LIBRARIES) $(LIBOPTS) $(LDLIBS)
+
+$(OUTPUT_TEST_EXE): output_record_test_main.o read_boulder.o print_boulder.o $(LIBRARIES)
+	$(CXX) $(ALL_CXXFLAGS) -lstdc++ $(ALL_LDFLAGS) -o $@ output_record_test_main.o read_boulder.o print_boulder.o $(LIBRARIES) $(LIBOPTS) $(LDLIBS)
 
 read_boulder.o: read_boulder.c
 	$(CC) -c $(ALL_CFLAGS) -o $@ read_boulder.c
@@ -250,6 +258,9 @@ primer3_boulder_main.o: primer3_boulder_main.c
 
 masker.o: masker.c
 	$(CC) -c $(ALL_CFLAGS) masker.c
+
+output_record_test_main.o: output_record_test_main.c
+	$(CC) -c $(ALL_CFLAGS) -o $@ output_record_test_main.c
 
 oligotm_main.o: oligotm_main.c
 	$(CC) -c $(ALL_CFLAGS) -o $@ oligotm_main.c

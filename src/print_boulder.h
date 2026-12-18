@@ -39,6 +39,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define BOULDER_OUTPUT_H 1
 #include "libprimer3.h"
 
+#ifdef __cplusplus
+  extern "C" {
+#endif
+
 /* The kinds of values in the output. The comments show how
    print_boulder() prints them. */
 typedef enum p3_output_value_type {
@@ -60,7 +64,8 @@ typedef struct p3_output_value {
 
 /* Receives one output tag. ctx is the argument of p3_output_record().
    tag, value and value->string are valid only during the call. Returns 0
-   to continue and a positive value to stop. */
+   to continue and a positive value to stop. Negative values are reserved
+   for the library (P3_OUTPUT_OUT_OF_MEMORY). */
 typedef int (*p3_output_fn)(void *ctx,
                             const char *tag,
                             const p3_output_value *value);
@@ -90,5 +95,9 @@ int    print_boulder(const p3_global_settings *,
 
 int    print_boulder_error(const char *err);
 int    print_boulder_warning(const char *err);
+
+#ifdef __cplusplus
+  }
+#endif
 
 #endif

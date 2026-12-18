@@ -122,6 +122,8 @@ p3_output_record(const p3_global_settings *pa,
   /* Check: are all pointers linked to something*/
   PR_ASSERT(NULL != pa);
   PR_ASSERT(NULL != sa);
+  PR_ASSERT(NULL != retval);
+  PR_ASSERT(NULL != output);
 
   target.fn = output;
   target.ctx = ctx;
@@ -131,6 +133,9 @@ p3_output_record(const p3_global_settings *pa,
   if ((warning = p3_get_rv_and_gs_warnings(retval, pa)) != NULL) { 
     output_string(out, "PRIMER_WARNING", "", "", warning);
     free(warning);
+    if (0 != target.status) {
+      return target.status;
+    }
   }
 
   combined_retval_err = create_pr_append_str();
@@ -222,10 +227,17 @@ p3_output_record(const p3_global_settings *pa,
   output_int(out, "PRIMER_RIGHT_NUM_RETURNED", "", "", print_rev);
   output_int(out, "PRIMER_INTERNAL_NUM_RETURNED", "", "", print_int);
   output_int(out, "PRIMER_PAIR_NUM_RETURNED", "", "", num_pair);
+  if (0 != target.status) {
+    return target.status;
+  }
   
   /* --------------------------------------- */
   /* Start of the loop printing all pairs or primers or oligos */
   for(i=0; i<loop_max; i++) {
+    /* Stop when output asked to */
+    if (0 != target.status) {
+      break;
+    }
     /* What needs to be printed */
     /* The conditions for primer lists */
 
@@ -742,6 +754,8 @@ output_value(output_target *out, const char *tag_start, const char *suffix,
   if (0 == out->status) {
     snprintf(tag, sizeof(tag), "%s%s%s", tag_start, suffix, tag_end);
     out->status = out->fn(out->ctx, tag, value);
+    /* Negative values would look like P3_OUTPUT_OUT_OF_MEMORY */
+    PR_ASSERT(out->status >= 0);
   }
 }
 
