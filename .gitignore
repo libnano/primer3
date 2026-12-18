@@ -19,6 +19,7 @@ src/primer3_core
 src/primer3_masker
 src/read_string_test
 src/seq_lib_test
+src/output_record_test
 src/amplicon3_core
 src/*.exe
 

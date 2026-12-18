@@ -39,12 +39,65 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define BOULDER_OUTPUT_H 1
 #include "libprimer3.h"
 
-void   print_boulder(const p3_global_settings *, 
+#ifdef __cplusplus
+  extern "C" {
+#endif
+
+/* The kinds of values in the output. The comments show how
+   print_boulder() prints them. */
+typedef enum p3_output_value_type {
+  p3_value_string        = 0,  /* string */
+  p3_value_int           = 1,  /* integer[0] */
+  p3_value_int_pair      = 2,  /* integer[0],integer[1] */
+  p3_value_double        = 3,  /* number */
+  p3_value_double_string = 4   /* number, string */
+} p3_output_value_type;
+
+typedef struct p3_output_value {
+  p3_output_value_type type;
+  const char *string;
+  int integer[2];
+  double number;   /* not rounded */
+  int precision;   /* Digits after the decimal point that
+                      print_boulder() prints of number */
+} p3_output_value;
+
+/* Receives one output tag. ctx is the argument of p3_output_record().
+   tag, value and value->string are valid only during the call. Returns 0
+   to continue and a positive value to stop. Negative values are reserved
+   for the library (P3_OUTPUT_OUT_OF_MEMORY). */
+typedef int (*p3_output_fn)(void *ctx,
+                            const char *tag,
+                            const p3_output_value *value);
+
+#define P3_OUTPUT_OUT_OF_MEMORY (-1)
+
+/*
+ * Call output for every tag that print_boulder() prints, in the same
+ * order, so that a program that uses the library gets the results
+ * without parsing text. If retval contains errors, the last tag is
+ * PRIMER_ERROR. Prints nothing and does not end the program. Returns 0,
+ * the value with which output stopped, or P3_OUTPUT_OUT_OF_MEMORY.
+ */
+int    p3_output_record(const p3_global_settings *,
+                        const seq_args *,
+                        const p3retval *,
+                        int   explain_flag,
+                        p3_output_fn output,
+                        void *ctx);
+
+/* These print to stdout and return P3_EXIT_OK, or after an error, which
+   they report on stderr, the exit code for it (see p3_exit_codes.h). */
+int    print_boulder(const p3_global_settings *, 
                      const seq_args *, 
                      const p3retval *,
                      int   explain_flag);
 
-void   print_boulder_error(const char *err);
-void   print_boulder_warning(const char *err);
+int    print_boulder_error(const char *err);
+int    print_boulder_warning(const char *err);
+
+#ifdef __cplusplus
+  }
+#endif
 
 #endif

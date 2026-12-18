@@ -28,6 +28,10 @@ jobs:
       if: (success() || failure()) && steps.build.outcome == 'success'
       run: perl seq_lib_test.pl --windows
       working-directory: ./test
+    - name: perl output_test.pl --windows
+      if: (success() || failure()) && steps.build.outcome == 'success'
+      run: perl output_test.pl --windows
+      working-directory: ./test
     - name: perl oligotm_test.pl --windows
       if: (success() || failure()) && steps.build.outcome == 'success'
       run: perl oligotm_test.pl --windows

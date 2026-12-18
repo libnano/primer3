@@ -22,6 +22,7 @@ jobs:
         perl cmdline_test.pl || st=1
         perl string_test.pl || st=1
         perl seq_lib_test.pl || st=1
+        perl output_test.pl || st=1
         perl oligotm_test.pl || st=1
         perl dpal_test.pl || st=1
         perl thal_test.pl || st=1
@@ -46,6 +47,7 @@ jobs:
         perl cmdline_test.pl || st=1
         perl string_test.pl || st=1
         perl seq_lib_test.pl || st=1
+        perl output_test.pl || st=1
         perl oligotm_test.pl || st=1
         perl dpal_test.pl || st=1
         perl thal_test.pl || st=1
@@ -91,6 +93,7 @@ jobs:
         perl cmdline_test.pl || st=1
         perl string_test.pl || st=1
         perl seq_lib_test.pl || st=1
+        perl output_test.pl || st=1
         perl oligotm_test.pl || st=1
         perl dpal_test.pl || st=1
         perl thal_test.pl || st=1
