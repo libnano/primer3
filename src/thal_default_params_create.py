@@ -35,6 +35,9 @@ outstr = "#include <math.h>\n"
 outstr += "#include <stdio.h>\n"
 outstr += "#include \"thal.h\"\n\n"
 
+# The tables are written with INFINITY, not _INFINITY: C allows only
+# constant expressions in the initializers of globals, and the Microsoft
+# compiler does not count a const variable as one.
 outstr += """
 const double _INFINITY = INFINITY;
 
@@ -285,7 +288,7 @@ for mat in with_defaults(matrices_5_5_5_5):
                 outstr += "{"
                 for l in range(5):
                     if mat[1][idx] == float('inf'):
-                        outstr += "_INFINITY"
+                        outstr += "INFINITY"
                     else:
                         outstr += str(mat[1][idx])
                     idx += 1
@@ -311,7 +314,7 @@ for mat in with_defaults(matrices_5_5_5):
             outstr += "{"
             for k in range(5):
                 if mat[1][idx] == float('inf'):
-                    outstr += "_INFINITY"
+                    outstr += "INFINITY"
                 else:
                     outstr += str(mat[1][idx])
                 idx += 1
@@ -360,7 +363,7 @@ for loop in with_defaults(loops_30):
         if i % 5 == 0:
             outstr += "\n\t"
         if loop[1][i] == float('inf'):
-            outstr += "_INFINITY"
+            outstr += "INFINITY"
         else:
             outstr += str(loop[1][i])
         if i != len(loop[1]) - 1:

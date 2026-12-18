@@ -109,9 +109,10 @@ tm_ret long_seq_tm(const char *seq,
    N, for a dna_conc of 0 or less, for a negative salt_conc or
    divalent_conc, for a negative dntp_conc together with divalent
    cations, and if there is no salt at all (salt_conc 0 and
-   divalent_conc not above dntp_conc).  seqtm() uses oligotm() for
-   sequences of length <= nn_max_len, and long_seq_tm(), a G+C% based
-   formula, for longer sequences.
+   divalent_conc not above dntp_conc).  seqtm() uses the formula of
+   oligotm() for sequences of length <= nn_max_len, also if nn_max_len is
+   above MAX_PRIMER_LENGTH, and long_seq_tm(), a G+C% based formula, for
+   longer sequences.
 
    We use the following typedefs:
 */

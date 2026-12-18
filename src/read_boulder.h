@@ -39,6 +39,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define BOULDER_INPUT_H 1
 #include "libprimer3.h"
 
+#ifdef __cplusplus
+  extern "C" {
+#endif
+
 typedef enum p3_file_type {
         all_parameters    = 0,
         sequence          = 1,
@@ -50,7 +54,13 @@ typedef struct read_boulder_record_results {
   int file_flag;
 } read_boulder_record_results;
 
-extern char *kmer_lists_path; /* path to kmer lists files */
+/* Path to the k-mer lists, from PRIMER_MASK_KMERLIST_PATH. It is not
+   part of the settings: it stays set for later records and settings
+   until the program frees it and sets it to NULL. */
+extern char *kmer_lists_path;
+
+/* Returned by read_boulder_record_from_string() when memory ran out */
+#define P3_READ_OUT_OF_MEMORY (-1)
 
 /* 
  * Read data from file_input until a "=" line occurs.  Assign
@@ -71,6 +81,28 @@ int read_boulder_record(FILE *file_input,
                         pr_append_str *warnings,
                         read_boulder_record_results *);
 
+/*
+ * Like read_boulder_record(), but read from the NUL-terminated string
+ * *input, so that a program that uses the library needs no temporary
+ * file. *input itself is not changed; the pointer is moved behind the
+ * record, so the next call reads the next record. Return 0 if no more
+ * records were found, 1 if a record was read, and
+ * P3_READ_OUT_OF_MEMORY if memory ran out. Unlike read_boulder_record(),
+ * it does not end the program then; pa and sarg may be partly set and
+ * can only be destroyed. After an error in fatal_err, do not read
+ * further records from *input.
+ */
+int read_boulder_record_from_string(const char **input,
+                                    const int *strict_tags,
+                                    int echo_output,
+                                    const p3_file_type read_file_type,
+                                    p3_global_settings *pa,
+                                    seq_args *sarg,
+                                    pr_append_str *fatal_err,
+                                    pr_append_str *nonfatal_err,
+                                    pr_append_str *warnings,
+                                    read_boulder_record_results *);
+
 /* Read the header lines and the first record of file_name. Return 1
    if a record was read, otherwise 0. Errors are reported in fatal_err
    and nonfatal_err. */
@@ -85,5 +117,9 @@ int read_p3_file(const char *file_name,
                  pr_append_str *nonfatal_err,
                  pr_append_str *warnings,
                  read_boulder_record_results *read_boulder_record_res);
+
+#ifdef __cplusplus
+  }
+#endif
 
 #endif

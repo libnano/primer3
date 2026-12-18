@@ -172,6 +172,34 @@ fraction_bound(double x)
   return 4.0 / (4.0 + z + sqrt(z) * sqrt(z + 8.0)) * 100.0;
 }
 
+/* The row and column of base c in the nearest-neighbor tables, or -1 */
+static int
+nn_index(char c)
+{
+  switch (c) {
+    case 'A':
+      return 0;
+    case 'C':
+      return 1;
+    case 'G':
+      return 2;
+    case 'T':
+      return 3;
+    case 'N':
+      return 4;
+    default:
+      return -1;
+  }
+}
+
+static tm_ret oligotm_up_to(const char *s, int max_len, double DNA_nM,
+                            double K_mM, double divalent_conc,
+                            double dntp_conc, double dmso_conc,
+                            double dmso_fact, double formamide_conc,
+                            tm_method_type tm_method,
+                            salt_correction_type salt_corrections,
+                            double annealing_temp);
+
 /* Calculate the melting temperature of oligo s.  See
    oligotm.h for documentation of arguments.
 */
@@ -188,7 +216,27 @@ oligotm(const  char *s,
         salt_correction_type salt_corrections,
         double annealing_temp)
 {
-  int oligo_int[MAX_PRIMER_LENGTH+1];
+  return oligotm_up_to(s, MAX_PRIMER_LENGTH, DNA_nM, K_mM, divalent_conc,
+                       dntp_conc, dmso_conc, dmso_fact, formamide_conc,
+                       tm_method, salt_corrections, annealing_temp);
+}
+
+/* oligotm() for sequences of up to max_len bases. Needs no buffer of
+   the sequence length, so that seqtm() can use it up to nn_max_len. */
+static tm_ret
+oligotm_up_to(const  char *s,
+        int    max_len,
+        double DNA_nM,
+        double K_mM,
+        double divalent_conc,
+        double dntp_conc,
+        double dmso_conc,
+        double dmso_fact,
+        double formamide_conc,
+        tm_method_type  tm_method,
+        salt_correction_type salt_corrections,
+        double annealing_temp)
+{
   register int dh = 0, ds = 0;
   double delta_H = 0.0;
   double delta_S = 0.0;
@@ -224,35 +272,20 @@ oligotm(const  char *s,
   }
 
   len = strlen(s);
-  if (len < 2 || len > MAX_PRIMER_LENGTH) {
+  if (len < 2 || len > max_len) {
     ret.Tm = OLIGOTM_ERROR;
     return ret;
   }
 
-  /* Translate to int array */
+  /* Check the bases */
   len = len - 1;
   for (i = 0; i < len + 1; i++) {
-    switch (s[i]) {
-      case 'A':
-        oligo_int[i] = 0;
-        break;
-      case 'C':
-        oligo_int[i] = 1;
-        GC_count++;
-        break;
-      case 'G':
-        oligo_int[i] = 2;
-        GC_count++;
-        break;
-      case 'T':
-        oligo_int[i] = 3;
-        break;
-      case 'N':
-        oligo_int[i] = 4;
-        break;
-      default:
-        ret.Tm = OLIGOTM_ERROR;
-        return ret;
+    if (nn_index(s[i]) < 0) {
+      ret.Tm = OLIGOTM_ERROR;
+      return ret;
+    }
+    if ('C' == s[i] || 'G' == s[i]) {
+      GC_count++;
     }
   }
 
@@ -278,8 +311,8 @@ oligotm(const  char *s,
     }
     /* Sum the pairs up */
     for (i = 0; i < len; i++) {
-      ds += SantaLucia_1998_dS[oligo_int[i]][oligo_int[i+1]];
-      dh += SantaLucia_1998_dH[oligo_int[i]][oligo_int[i+1]];
+      ds += SantaLucia_1998_dS[nn_index(s[i])][nn_index(s[i+1])];
+      dh += SantaLucia_1998_dH[nn_index(s[i])][nn_index(s[i+1])];
     }
     /** Terminal penalty **/
     switch (s[len]) {
@@ -313,8 +346,8 @@ oligotm(const  char *s,
     }
     /* Sum the pairs up */
     for (i = 0; i < len; i++) {
-      ds += SantaLucia_2004_dS[oligo_int[i]][oligo_int[i+1]];
-      dh += SantaLucia_2004_dH[oligo_int[i]][oligo_int[i+1]];
+      ds += SantaLucia_2004_dS[nn_index(s[i])][nn_index(s[i+1])];
+      dh += SantaLucia_2004_dH[nn_index(s[i])][nn_index(s[i+1])];
     }
     /** Terminal penalty **/
     switch (s[len]) {
@@ -328,8 +361,8 @@ oligotm(const  char *s,
     ds = 108;
     /* Sum the pairs up */
     for (i = 0; i < len; i++) {
-      ds += Breslauer_1986_dS[oligo_int[i]][oligo_int[i+1]];
-      dh += Breslauer_1986_dH[oligo_int[i]][oligo_int[i+1]];
+      ds += Breslauer_1986_dS[nn_index(s[i])][nn_index(s[i+1])];
+      dh += Breslauer_1986_dH[nn_index(s[i])][nn_index(s[i+1])];
     }
   }
 
@@ -406,7 +439,7 @@ oligotm(const  char *s,
     } else {
       free_divalent = (divalent_conc - dntp_conc)/1000.0;
     }
-    static double a = 0,b = 0,c = 0,d = 0,e = 0,f = 0,g = 0;
+    double a = 0,b = 0,c = 0,d = 0,e = 0,f = 0,g = 0;
     if(K_mM==0) {
       div_monov_ratio = 6.0;
     } else {
@@ -464,7 +497,6 @@ oligodg(const char *s,      /* The sequence. */
         int tm_method)
 {
   register int dg = 0;
-  int oligo_int[MAX_PRIMER_LENGTH+1];
   int len, i, sym;
 
   /* SantaLucia & Hicks (2004) use the same nearest-neighbor dG values
@@ -478,27 +510,11 @@ oligodg(const char *s,      /* The sequence. */
   if (len < 1 || len > MAX_PRIMER_LENGTH)
     return OLIGOTM_ERROR;
 
-  /* Translate to int array */
+  /* Check the bases */
   len = len - 1;
   for (i = 0; i < len + 1; i++) {
-    switch (s[i]) {
-      case 'A':
-        oligo_int[i] = 0;
-        break;
-      case 'C':
-        oligo_int[i] = 1;
-        break;
-      case 'G':
-        oligo_int[i] = 2;
-        break;
-      case 'T':
-        oligo_int[i] = 3;
-        break;
-      case 'N':
-        oligo_int[i] = 4;
-        break;
-      default:
-        return OLIGOTM_ERROR;
+    if (nn_index(s[i]) < 0) {
+      return OLIGOTM_ERROR;
     }
   }
 
@@ -519,7 +535,7 @@ oligodg(const char *s,      /* The sequence. */
     }
      /* Sum the pairs up */
     for (i = 0; i < len; i++) {
-      dg += SantaLucia_1998_dG[oligo_int[i]][oligo_int[i+1]];
+      dg += SantaLucia_1998_dG[nn_index(s[i])][nn_index(s[i+1])];
     }
     /** Terminal penalty **/
     switch (s[len]) {
@@ -531,7 +547,7 @@ oligodg(const char *s,      /* The sequence. */
   } else {
     /* Sum the pairs up */
     for (i = 0; i < len; i++) {
-      dg += Breslauer_1986_dG[oligo_int[i]][oligo_int[i+1]];
+      dg += Breslauer_1986_dG[nn_index(s[i])][nn_index(s[i+1])];
     }
   }
 
@@ -586,8 +602,10 @@ tm_ret seqtm(const  char *seq,
     return long_seq_tm(seq, 0, len, salt_conc, divalent_conc, dntp_conc,
                        dmso_conc, dmso_fact, formamide_conc);
   } else {
-    return oligotm(seq, dna_conc, salt_conc, divalent_conc, dntp_conc, dmso_conc,
-                   dmso_fact, formamide_conc, tm_method, salt_corrections, annealing_temp);
+    /* Also above MAX_PRIMER_LENGTH, as nn_max_len asks */
+    return oligotm_up_to(seq, len, dna_conc, salt_conc, divalent_conc,
+                         dntp_conc, dmso_conc, dmso_fact, formamide_conc,
+                         tm_method, salt_corrections, annealing_temp);
   }
 }
 
