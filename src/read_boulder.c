@@ -230,7 +230,7 @@ read_boulder_record(FILE *file_input,
                      pa, sa, glob_err, nonfatal_parse_err, warnings, res);
 }
 
-/* 
+/*
  * See read_boulder.h for description.
  */
 int
@@ -337,12 +337,12 @@ read_record(record_source *source,
             const int *strict_tags,
             int   echo_output, /* should be echo_input */
             const p3_file_type file_type,
-            p3_global_settings *pa, 
-            seq_args *sa, 
+            p3_global_settings *pa,
+            seq_args *sa,
             pr_append_str *glob_err,  /* Really should be called fatal_parse_err */
             pr_append_str *nonfatal_parse_err,
             pr_append_str *warnings,
-            read_boulder_record_results *res) 
+            read_boulder_record_results *res)
 {
   int line_len;
   int tag_len, datum_len;
