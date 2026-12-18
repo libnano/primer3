@@ -47,6 +47,7 @@ use Getopt::Long;
 
 # An input name of p3test.pl and the expected exit status
 my @TESTS = (
+    ['primer_defaults', 0],    # no PRIMER_ tags: PRIMER_EXPLAIN_FLAG=1
     ['primer_check', 0],
     ['primer_windows_newlines', 0],
     ['primer_syntax', 0],

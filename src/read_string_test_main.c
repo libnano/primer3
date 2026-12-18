@@ -140,6 +140,7 @@ main(int argc, char *argv[])
 {
   const int strict_tags = 1;
   int input_found = 0;
+  int found;
   int exit_code = P3_EXIT_OK;
   char *text;
   const char *next;
@@ -147,7 +148,8 @@ main(int argc, char *argv[])
   seq_args *sa = NULL;
   p3retval *retval = NULL;
   pr_append_str fatal_err, nonfatal_err, warnings;
-  read_boulder_record_results res = {0, 0};
+  /* Defaults of primer3_core: PRIMER_EXPLAIN_FLAG=1, P3_FILE_FLAG=0 */
+  read_boulder_record_results res = {1, 0};
 
   if (argc != 2) {
     fprintf(stderr, "USAGE: %s input_file | --independent\n", argv[0]);
@@ -179,9 +181,14 @@ main(int argc, char *argv[])
     pr_set_empty(&nonfatal_err);
     pr_set_empty(&warnings);
 
-    if (!read_boulder_record_from_string(&next, &strict_tags, 1,
-                                         all_parameters, pa, sa, &fatal_err,
-                                         &nonfatal_err, &warnings, &res)) {
+    found = read_boulder_record_from_string(&next, &strict_tags, 1,
+                                            all_parameters, pa, sa,
+                                            &fatal_err, &nonfatal_err,
+                                            &warnings, &res);
+    if (P3_READ_OUT_OF_MEMORY == found) {
+      out_of_memory_exit();
+    }
+    if (0 == found) {
       break;
     }
     input_found = 1;

@@ -38,6 +38,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <errno.h>
 #include <limits.h>
+#include <setjmp.h>
 #include <stdlib.h>  /* strtod, strtol,... */
 #include <ctype.h> /* toupper, isspace */
 #include <string.h> /* memset, strlen,  strcmp, ... */
@@ -76,6 +77,11 @@ static int   read_record(record_source *source,
                          read_boulder_record_results *res);
 static void *_rb_safe_malloc(size_t x);
 static void  out_of_memory_error();
+
+/* Set while read_boulder_record_from_string() runs: out_of_memory_error()
+   jumps there instead of ending the program. Like the alignment holders
+   in libprimer3.cc, this makes reading records non-reentrant. */
+static jmp_buf *out_of_memory_jmp = NULL;
 static int   read_line_error(pr_append_str *err, const char *file_name);
 
 static void   parse_double(const char *, const char *, double *,
@@ -239,16 +245,32 @@ read_boulder_record_from_string(const char **input,
                                 pr_append_str *warnings,
                                 read_boulder_record_results *res)
 {
-  record_source source;
+  /* On the heap, so that its content is still valid after longjmp() */
+  record_source *source;
+  jmp_buf jmp;
   int found;
 
-  source.file = NULL;
-  source.text = input;
-  source.line = NULL;
-  source.line_size = 0;
-  found = read_record(&source, strict_tags, echo_output, file_type,
-                      pa, sa, glob_err, nonfatal_parse_err, warnings, res);
-  free(source.line);
+  PR_ASSERT(NULL != input);
+  PR_ASSERT(NULL != *input);
+  source = (record_source *) malloc(sizeof(*source));
+  if (NULL == source) {
+    return P3_READ_OUT_OF_MEMORY;
+  }
+  source->file = NULL;
+  source->text = input;
+  source->line = NULL;
+  source->line_size = 0;
+  if (setjmp(jmp)) {
+    found = P3_READ_OUT_OF_MEMORY;
+  } else {
+    out_of_memory_jmp = &jmp;
+    found = read_record(source, strict_tags, echo_output, file_type,
+                        pa, sa, glob_err, nonfatal_parse_err, warnings,
+                        res);
+  }
+  out_of_memory_jmp = NULL;
+  free(source->line);
+  free(source);
   return found;
 }
 
@@ -963,6 +985,9 @@ read_record(record_source *source,
 
   /* Check if the record was terminated by "=" */
   if (NULL == s) { /* End of file or read error. */
+    free(task_tmp);
+    free(repeat_file_path);
+    free(int_repeat_file_path);
     if (read_line_error(glob_err, NULL)) {
       return 1;
     }
@@ -1686,6 +1711,9 @@ read_line_error(pr_append_str *err, const char *file_name)
 static void
 out_of_memory_error() 
 {
+  if (NULL != out_of_memory_jmp) {
+    longjmp(*out_of_memory_jmp, 1);
+  }
   fprintf(stderr, "out of memory in read_boulder\n");
   exit(P3_EXIT_OUT_OF_MEMORY);
 }
