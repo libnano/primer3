@@ -24,6 +24,10 @@ jobs:
       if: (success() || failure()) && steps.build.outcome == 'success'
       run: perl string_test.pl
       working-directory: ./test
+    - name: perl seq_lib_test.pl
+      if: (success() || failure()) && steps.build.outcome == 'success'
+      run: perl seq_lib_test.pl
+      working-directory: ./test
     - name: perl oligotm_test.pl
       if: (success() || failure()) && steps.build.outcome == 'success'
       run: perl oligotm_test.pl

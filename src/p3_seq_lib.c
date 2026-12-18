@@ -46,10 +46,10 @@ static void *p3sl_safe_malloc(size_t x);
 static void *p3sl_safe_realloc(void *p, size_t x);
 static void  p3sl_append_new_chunk(pr_append_str *x, const char *s);
 static void  p3sl_append(pr_append_str *x, const char *s);
-static int   add_seq_to_seq_lib(seq_lib *sl,
-                                char *seq, 
-                                char *seq_id_plus, 
-                                const char *errfrag);
+static int   add_seq(seq_lib *sl,
+                     const char *seq,
+                     const char *seq_id_plus,
+                     const char *errfrag);
 
 static jmp_buf _jmp_buf;
 
@@ -60,81 +60,151 @@ static jmp_buf _jmp_buf;
 
 static double parse_seq_name(char *s);
 static char   upcase_and_check_char(char *s);
-static void   reverse_complement_seq_lib(seq_lib  *lib);
+static int    add_reverse_complements(seq_lib  *lib);
+
+/* See comments in p3_seq_lib.h */
+int
+add_seq_to_seq_lib(seq_lib *lib,
+                   const char *seq,
+                   const char *seq_id_plus,
+                   const char *errfrag)
+{
+  if (NULL != lib->rev_compl_seqs) {
+    if (pr_append_new_chunk_external(&lib->error,
+          "Cannot add a sequence after the reverse complements")) {
+      return -1;
+    }
+    return 1;
+  }
+  if (NULL == errfrag) {
+    errfrag = "sequence library";
+  }
+  return add_seq(lib, seq, seq_id_plus, errfrag);
+}
+
+/* See comments in p3_seq_lib.h */
+int
+reverse_complement_seq_lib(seq_lib *lib)
+{
+  if (NULL != lib->rev_compl_seqs) {
+    return 0; /* Already done */
+  }
+  return add_reverse_complements(lib);
+}
 
 static int
-add_seq_to_seq_lib(seq_lib *sl,
-                   char *seq, 
-                   char *seq_id_plus, 
-                   const char *errfrag) {
+add_seq(seq_lib *sl,
+        const char *seq,
+        const char *seq_id_plus,
+        const char *errfrag) {
 
   int  i = sl->seq_num;
   int  ss = sl->storage_size;
   char offender;
   char buf[2];
+  char *name, *copy;
+  char **new_names, **new_seqs;
+  double *new_weight;
+  double weight;
+
+  /* Check the entry before it is added, so that an error leaves the
+     lib as it was. Uses no longjmp(), so that the public functions are
+     reentrant. */
+  name = (char*) malloc(strlen(seq_id_plus) + 1);
+  if (NULL == name) {
+    return -1;
+  }
+  strcpy(name, seq_id_plus);
+  weight = parse_seq_name(name);
+  if (weight < 0) {
+    free(name);
+    if (pr_append_new_chunk_external(&sl->error, "Illegal weight")) {
+      return -1;
+    }
+    return 1;
+  }
+
+  copy = (char*) malloc(strlen(seq) + 1);
+  if (NULL == copy) {
+    free(name);
+    return -1;
+  }
+  strcpy(copy, seq);
+
+  /* Removes whitespace, so check for an empty sequence afterwards */
+  offender = upcase_and_check_char(copy);
+  if (strlen(copy) == 0) {
+    free(name);
+    free(copy);
+    if (pr_append_new_chunk_external(&sl->error, "Empty sequence")) {
+      return -1;
+    }
+    return 1;
+  }
 
   /* We need to allocate more storage */
   if (i >= ss) {
     ss += INIT_LIB_SIZE;
+    new_names = (char**) realloc(sl->names, ss*sizeof(*sl->names));
+    if (NULL != new_names) {
+      sl->names = new_names;
+    }
+    new_seqs = (char**) realloc(sl->seqs, ss*sizeof(*sl->seqs));
+    if (NULL != new_seqs) {
+      sl->seqs = new_seqs;
+    }
+    new_weight = (double*) realloc(sl->weight, ss*sizeof(*sl->weight));
+    if (NULL != new_weight) {
+      sl->weight = new_weight;
+    }
+    if (NULL == new_names || NULL == new_seqs || NULL == new_weight) {
+      free(name);
+      free(copy);
+      return -1;
+    }
     sl->storage_size = ss;
-    sl->names = (char**) p3sl_safe_realloc(sl->names, ss*sizeof(*sl->names));
-    sl->seqs  = (char**) p3sl_safe_realloc(sl->seqs , ss*sizeof(*sl->seqs));
-    sl->weight= (double*) p3sl_safe_realloc(sl->weight,
-                                   ss*sizeof(*sl->weight));
   }
+  sl->names[i] = name;
+  sl->seqs[i] = copy;
+  sl->weight[i] = weight;
   sl->seq_num = i + 1;
-  /* destroy_seq_lib() frees these even if we return early */
-  sl->names[i] = NULL;
-  sl->seqs[i]  = NULL;
 
-  sl->names[i] = (char*) p3sl_safe_malloc(strlen(seq_id_plus) + 1);
-  strcpy(sl->names[i], seq_id_plus);
-  sl->weight[i] = parse_seq_name(sl->names[i]);
-  if(sl->weight[i] < 0) {
-    p3sl_append_new_chunk(&sl->error, "Illegal weight");
-    return 1;
-  }
-
-  /* sl->rev_compl_seqs[i] = */ sl->seqs[i] = (char*) p3sl_safe_malloc(strlen(seq) + 1);
-  strcpy(sl->seqs[i], seq);
-
-  /* Removes whitespace, so check for an empty sequence afterwards */
-  offender = upcase_and_check_char(sl->seqs[i]);
-  if (strlen(sl->seqs[i]) == 0) {
-    p3sl_append_new_chunk(&sl->error, "Empty sequence");
-    return 1;
-  }
   if ('\0' != offender) {
     buf[0] = offender;
     buf[1] = '\0';
-    p3sl_append_new_chunk(&sl->warning, "Unrecognized character (");
-    p3sl_append(&sl->warning, buf);
-
-    p3sl_append(&sl->warning, ") in ");
-    p3sl_append(&sl->warning, errfrag);
-    p3sl_append(&sl->warning, ", entry ");
-    p3sl_append(&sl->warning, seq_id_plus);
+    if (pr_append_new_chunk_external(&sl->warning, "Unrecognized character (")
+        || pr_append_external(&sl->warning, buf)
+        || pr_append_external(&sl->warning, ") in ")
+        || pr_append_external(&sl->warning, errfrag)
+        || pr_append_external(&sl->warning, ", entry ")
+        || pr_append_external(&sl->warning, seq_id_plus)) {
+      return -1;
+    }
   }
     
   return 0;
 }
 
-static seq_lib *
+/* See comments in p3_seq_lib.h */
+seq_lib *
 create_empty_seq_lib(void) {
   seq_lib *lib;
 
-  if (setjmp(_jmp_buf) != 0)
-    return NULL; /* If we get here, there was an error in
-                    p3sl_safe_malloc or p3sl_safe_realloc. */
+  lib = (seq_lib*) malloc(sizeof(*lib));
+  if (NULL == lib) {
+    return NULL;
+  }
 
-  lib =  (seq_lib*) p3sl_safe_malloc(sizeof(* lib));
-  
   memset(lib, 0, sizeof(*lib));
   lib->repeat_file    = NULL;
-  lib->names          = (char**) p3sl_safe_malloc(INIT_LIB_SIZE*sizeof(*lib->names));
-  lib->seqs           = (char**) p3sl_safe_malloc(INIT_LIB_SIZE*sizeof(*lib->seqs));
+  lib->names          = (char**) malloc(INIT_LIB_SIZE*sizeof(*lib->names));
+  lib->seqs           = (char**) malloc(INIT_LIB_SIZE*sizeof(*lib->seqs));
   /* FIX ME Can we get rid of rev_compl_seqs? */
-  lib->weight         = (double*) p3sl_safe_malloc(INIT_LIB_SIZE*sizeof(*lib->weight));
+  lib->weight         = (double*) malloc(INIT_LIB_SIZE*sizeof(*lib->weight));
+  if (NULL == lib->names || NULL == lib->seqs || NULL == lib->weight) {
+    destroy_seq_lib(lib);
+    return NULL;
+  }
   lib->seq_num        = 0;
   lib->storage_size   = INIT_LIB_SIZE;
   return lib;
@@ -149,6 +219,7 @@ read_and_create_seq_lib(const char * filename, const char *errfrag) {
     char *seq = NULL;
     size_t seq_storage_size;
     size_t seq_len;
+    int status;
 
     seq_lib *lib = create_empty_seq_lib();
     if (NULL == lib) return NULL; /* ENOMEM */
@@ -204,7 +275,11 @@ read_and_create_seq_lib(const char * filename, const char *errfrag) {
                                     "Empty sequence in ");
               goto ERROR;
             } else {
-              if (add_seq_to_seq_lib(lib, seq, seq_id_plus, errfrag)) {
+              status = add_seq(lib, seq, seq_id_plus, errfrag);
+              if (status < 0) {
+                longjmp(_jmp_buf, 1);
+              }
+              if (status > 0) {
                 p3sl_append(&lib->error, " in ");
                 goto ERROR;
               }
@@ -234,7 +309,11 @@ read_and_create_seq_lib(const char * filename, const char *errfrag) {
                                     "Empty sequence in ");
               goto ERROR;
             } else {
-              if (add_seq_to_seq_lib(lib, seq, seq_id_plus, errfrag)) {
+              status = add_seq(lib, seq, seq_id_plus, errfrag);
+              if (status < 0) {
+                longjmp(_jmp_buf, 1);
+              }
+              if (status > 0) {
                 p3sl_append(&lib->error, " in ");
                 goto ERROR;
               }
@@ -270,7 +349,9 @@ read_and_create_seq_lib(const char * filename, const char *errfrag) {
         goto ERROR;
     }
       
-    reverse_complement_seq_lib(lib);
+    if (add_reverse_complements(lib)) {
+      longjmp(_jmp_buf, 1);
+    }
 
     if (file) fclose(file);
     free(seq);
@@ -315,32 +396,61 @@ destroy_seq_lib(seq_lib *p)
   free(p);
 }
 
-static void
-reverse_complement_seq_lib(seq_lib  *lib)
+/* Returns 0, or -1 on ENOMEM; then the lib can only be destroyed */
+static int
+add_reverse_complements(seq_lib  *lib)
 {
     int i, n, k;
-    if((n = lib->seq_num) == 0) return;
-    else {
-        lib->names = (char**) p3sl_safe_realloc(lib->names, 2*n*sizeof(*lib->names));
-        lib->seqs = (char**) p3sl_safe_realloc(lib->seqs, 2*n*sizeof(*lib->seqs));
-        lib->weight = (double*) p3sl_safe_realloc(lib->weight, 2*n*sizeof(*lib->weight));
-        lib->rev_compl_seqs = (char**) p3sl_safe_malloc(2*n*sizeof(*lib->seqs));
+    char **new_names, **new_seqs;
+    double *new_weight;
 
-        lib->seq_num *= 2;
-        lib->storage_size = lib->seq_num;
-        for(i=n; i<lib->seq_num; i++){
-            k = strlen(lib->names[i-n]);
-            lib->names[i] = (char*) p3sl_safe_malloc(k + 9);
-            strcpy(lib->names[i], "reverse ");
-            strcat(lib->names[i], lib->names[i-n]);
-            lib->seqs[i] = (char*) p3sl_safe_malloc(strlen(lib->seqs[i-n]) + 1);
-            p3_reverse_complement(lib->seqs[i-n], lib->seqs[i]);
-            lib->weight[i] = lib->weight[i-n];
-            lib->rev_compl_seqs[i-n] = lib->seqs[i];
-            lib->rev_compl_seqs[i] = lib->seqs[i-n];
-       }
+    n = lib->seq_num;
+    if (0 == n) {
+      return 0;
     }
-    return;
+    new_names = (char**) realloc(lib->names, 2*n*sizeof(*lib->names));
+    if (NULL != new_names) {
+      lib->names = new_names;
+    }
+    new_seqs = (char**) realloc(lib->seqs, 2*n*sizeof(*lib->seqs));
+    if (NULL != new_seqs) {
+      lib->seqs = new_seqs;
+    }
+    new_weight = (double*) realloc(lib->weight, 2*n*sizeof(*lib->weight));
+    if (NULL != new_weight) {
+      lib->weight = new_weight;
+    }
+    if (NULL == new_names || NULL == new_seqs || NULL == new_weight) {
+      return -1;
+    }
+    lib->storage_size = 2*n;
+    lib->rev_compl_seqs = (char**) malloc(2*n*sizeof(*lib->seqs));
+    if (NULL == lib->rev_compl_seqs) {
+      return -1;
+    }
+
+    for(i=n; i<2*n; i++){
+        /* If memory runs out, destroy_seq_lib() frees what is there */
+        lib->names[i] = NULL;
+        lib->seqs[i] = NULL;
+        lib->seq_num = i + 1;
+        k = strlen(lib->names[i-n]);
+        lib->names[i] = (char*) malloc(k + 9);
+        if (NULL == lib->names[i]) {
+          return -1;
+        }
+        strcpy(lib->names[i], "reverse ");
+        strcat(lib->names[i], lib->names[i-n]);
+        lib->seqs[i] = (char*) malloc(strlen(lib->seqs[i-n]) + 1);
+        if (NULL == lib->seqs[i]) {
+          return -1;
+        }
+        p3_reverse_complement(lib->seqs[i-n], lib->seqs[i]);
+        lib->weight[i] = lib->weight[i-n];
+        lib->rev_compl_seqs[i-n] = lib->seqs[i];
+        lib->rev_compl_seqs[i] = lib->seqs[i-n];
+    }
+    return 0;
 }
 
 int

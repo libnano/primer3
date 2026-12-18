@@ -62,7 +62,7 @@ test: makeexes
 
 # The old way: stops at the first suite that exits non-0, and the
 # output has to be searched for [FAILED].
-test_separately: makeexes testcmdline teststring testtm testdpal testthal testmasker testamp testcore
+test_separately: makeexes testcmdline teststring testseqlib testtm testdpal testthal testmasker testamp testcore
 	echo; echo; echo "Testing completed. You must check the test output for the string FAILED"; echo; echo;
 
 # The two halves of the valgrind run in CI.  valgrnda runs the small
@@ -85,6 +85,9 @@ endif
 
 teststring:
 	perl string_test.pl $(TESTOPTS)
+
+testseqlib:
+	perl seq_lib_test.pl $(TESTOPTS)
 
 testcore:
 ifeq ($(TESTOPTS),--windows)

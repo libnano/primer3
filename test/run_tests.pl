@@ -38,6 +38,7 @@ $| = 1;
 my @SUITES = (
     { name => 'cmdline', script => 'cmdline_test.pl', opts => [qw(windows valgrind)] },
     { name => 'string',  script => 'string_test.pl',  opts => [qw(windows valgrind)] },
+    { name => 'seq_lib', script => 'seq_lib_test.pl', opts => [qw(windows valgrind)] },
     { name => 'oligotm', script => 'oligotm_test.pl', opts => [qw(windows valgrind)] },
     { name => 'dpal',    script => 'dpal_test.pl',    opts => [qw(windows valgrind)] },
     { name => 'thal',    script => 'thal_test.pl',    opts => [qw(windows valgrind)] },
