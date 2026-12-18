@@ -88,7 +88,7 @@ int    p3_output_record(const p3_global_settings *,
 
 /* These print to stdout and return P3_EXIT_OK, or after an error, which
    they report on stderr, the exit code for it (see p3_exit_codes.h). */
-int    print_boulder(const p3_global_settings *, 
+int    print_boulder(const p3_global_settings *,
                      const seq_args *, 
                      const p3retval *,
                      int   explain_flag);
