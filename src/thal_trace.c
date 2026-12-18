@@ -79,8 +79,9 @@ static void dpt_dump_init(void) {
 /* Returns 1 if a variable asks for snapshots, after opening the files
    at the first call. Without the variables it changes nothing, so that
    thal() can run in several threads; tracing itself is for one
-   thread. */
-static int dpt_dump_wanted(void) {
+   thread. thal() calls it once and skips the snapshots if it returns 0,
+   so the variables are not read after every row. */
+int dpt_dump_wanted(void) {
    if (dpt_dump_inited) {
       return 1;
    }
