@@ -76,6 +76,22 @@ static void dpt_dump_init(void) {
    }
 }
 
+/* Returns 1 if a variable asks for snapshots, after opening the files
+   at the first call. Without the variables it changes nothing, so that
+   thal() can run in several threads; tracing itself is for one
+   thread. */
+static int dpt_dump_wanted(void) {
+   if (dpt_dump_inited) {
+      return 1;
+   }
+   if (NULL == getenv("THAL_DPT_DUMP_MD")
+       && NULL == getenv("THAL_DPT_DUMP_JSON")) {
+      return 0;
+   }
+   dpt_dump_init();
+   return 1;
+}
+
 /* Called at the start of each snapshot: count a new thal() call when
    this is its first snapshot, and write a heading for it */
 static void dpt_dump_start_call(void) {
@@ -91,6 +107,11 @@ static void dpt_dump_start_call(void) {
 
 /* End of one thal() call. The files stay open for the next call. */
 void dpt_dump_close(void) {
+   /* Without tracing, touch no static variable, so that thal() can run
+      in several threads */
+   if (!dpt_dump_md_fp && !dpt_dump_json_fp) {
+      return;
+   }
    if (dpt_dump_md_fp) {
       fflush(dpt_dump_md_fp);
    }
@@ -125,7 +146,9 @@ static void dpt_cell_json(FILE *f, int i, int j, double h, double s,
    semantics for visualization (hairpin: j > i only). */
 void dpt_dump(struct dpt_entry **dpt, int len1, int len2,
               int is_hairpin, const char *label) {
-   if (!dpt_dump_inited) dpt_dump_init();
+   if (!dpt_dump_wanted()) {
+      return;
+   }
    if (!dpt_dump_md_fp && !dpt_dump_json_fp) return;
    dpt_dump_start_call();
    int step = ++dpt_dump_step;
@@ -192,7 +215,9 @@ void dpt_dump(struct dpt_entry **dpt, int len1, int len2,
 
 /* Dump send5/hend5 — markdown only (matplotlib renderer doesn't need it). */
 void send5_dump(double *send5, double *hend5, int len, const char *label) {
-   if (!dpt_dump_inited) dpt_dump_init();
+   if (!dpt_dump_wanted()) {
+      return;
+   }
    if (!dpt_dump_md_fp) return;
    dpt_dump_start_call();
    FILE *f = dpt_dump_md_fp;
