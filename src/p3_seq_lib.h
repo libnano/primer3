@@ -91,9 +91,11 @@ create_empty_seq_lib(void);
  * be NULL. White space in seq is removed; other unrecognized characters
  * become N and add a message to lib->warning.
  * Returns 0 on success, 1 if the sequence is empty, the weight is
- * illegal or reverse_complement_seq_lib() was already called, with a
- * message in lib->error, and -1 on ENOMEM. After an error, the lib can
- * only be destroyed.
+ * illegal or reverse_complement_seq_lib() was already called on a lib
+ * with sequences, with a message in lib->error; the lib is then
+ * unchanged and can still be used. Returns -1 on ENOMEM; after that, the
+ * lib can only be destroyed. Different libs can be used in different
+ * threads.
  */
 int
 add_seq_to_seq_lib(seq_lib *lib,
@@ -103,7 +105,9 @@ add_seq_to_seq_lib(seq_lib *lib,
 
 /*
  * Adds the reverse complement of every sequence. Returns 0 on success
- * and -1 on ENOMEM. A second call does nothing.
+ * and -1 on ENOMEM, after which the lib can only be destroyed. A second
+ * call does nothing, and so does a call on an empty lib, to which
+ * sequences can still be added.
  */
 int
 reverse_complement_seq_lib(seq_lib *lib);

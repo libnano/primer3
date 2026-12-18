@@ -156,6 +156,15 @@ main(int argc, char *argv[])
         add_seq_to_seq_lib(lib, "ACGT", "c*x", NULL) == 1
         && NULL != lib->error.data
         && !strcmp(lib->error.data, "Illegal weight"));
+  /* The rejected entries were not added, and the lib can still be used */
+  check("usable after an error",
+        add_seq_to_seq_lib(lib, " ", "d", NULL) == 1
+        && seq_lib_num_seq(lib) == 2
+        && add_seq_to_seq_lib(lib, "GGCC", "e", NULL) == 0
+        && seq_lib_num_seq(lib) == 3
+        && reverse_complement_seq_lib(lib) == 0
+        && seq_lib_num_seq(lib) == 6
+        && !strcmp(lib->seqs[5], "GGCC"));
   destroy_seq_lib(lib);
 
   lib = create_empty_seq_lib();
