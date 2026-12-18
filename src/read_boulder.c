@@ -38,6 +38,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <errno.h>
 #include <limits.h>
+#include <setjmp.h>
 #include <stdlib.h>  /* strtod, strtol,... */
 #include <ctype.h> /* toupper, isspace */
 #include <string.h> /* memset, strlen,  strcmp, ... */
@@ -52,9 +53,35 @@ char *thermodynamic_params_path = NULL;
 
 char *kmer_lists_path = NULL;
 
+/* Where read_record() gets its lines from: file if it is not NULL,
+   otherwise the string *text. */
+typedef struct record_source {
+  FILE *file;
+  const char **text;  /* *text is moved behind every line that is read */
+  char *line;         /* Copy of the current line of *text */
+  size_t line_size;   /* Allocated size of line */
+} record_source;
+
 /* Static functions. */
+static char *read_source_line(record_source *source);
+static char *read_string_line(record_source *source);
+static int   read_record(record_source *source,
+                         const int *strict_tags,
+                         int echo_output,
+                         const p3_file_type file_type,
+                         p3_global_settings *pa,
+                         seq_args *sa,
+                         pr_append_str *glob_err,
+                         pr_append_str *nonfatal_parse_err,
+                         pr_append_str *warnings,
+                         read_boulder_record_results *res);
 static void *_rb_safe_malloc(size_t x);
 static void  out_of_memory_error();
+
+/* Set while read_boulder_record_from_string() runs: out_of_memory_error()
+   jumps there instead of ending the program. Like the alignment holders
+   in libprimer3.cc, this makes reading records non-reentrant. */
+static jmp_buf *out_of_memory_jmp = NULL;
 static int   read_line_error(pr_append_str *err, const char *file_name);
 
 static void   parse_double(const char *, const char *, double *,
@@ -92,13 +119,6 @@ static void   tag_syntax_error(const char *, const char *,  pr_append_str *);
 static int    parse_seq_quality(char *, seq_args *);
 
 static const char *pr_program_name = "Program name is probably primer3_core";
-
-/* check_primers derives the picking flags from the oligos of each
-   record. The flags the user set are kept here and restored at the
-   start of the next record, so that they don't carry over into later
-   records with another task. */
-static int saved_pick_valid = 0;
-static int saved_pick_left, saved_pick_right, saved_pick_intl;
 
 /* 
  * See read_boulder.h for description.
@@ -200,6 +220,130 @@ read_boulder_record(FILE *file_input,
                     pr_append_str *warnings,
                     read_boulder_record_results *res) 
 {
+  record_source source;
+
+  source.file = file_input;
+  source.text = NULL;
+  source.line = NULL;
+  source.line_size = 0;
+  return read_record(&source, strict_tags, echo_output, file_type,
+                     pa, sa, glob_err, nonfatal_parse_err, warnings, res);
+}
+
+/* 
+ * See read_boulder.h for description.
+ */
+int
+read_boulder_record_from_string(const char **input,
+                                const int *strict_tags,
+                                int   echo_output,
+                                const p3_file_type file_type,
+                                p3_global_settings *pa,
+                                seq_args *sa,
+                                pr_append_str *glob_err,
+                                pr_append_str *nonfatal_parse_err,
+                                pr_append_str *warnings,
+                                read_boulder_record_results *res)
+{
+  /* On the heap, so that its content is still valid after longjmp() */
+  record_source *source;
+  jmp_buf jmp;
+  int found;
+
+  PR_ASSERT(NULL != input);
+  PR_ASSERT(NULL != *input);
+  source = (record_source *) malloc(sizeof(*source));
+  if (NULL == source) {
+    return P3_READ_OUT_OF_MEMORY;
+  }
+  source->file = NULL;
+  source->text = input;
+  source->line = NULL;
+  source->line_size = 0;
+  if (setjmp(jmp)) {
+    found = P3_READ_OUT_OF_MEMORY;
+  } else {
+    out_of_memory_jmp = &jmp;
+    found = read_record(source, strict_tags, echo_output, file_type,
+                        pa, sa, glob_err, nonfatal_parse_err, warnings,
+                        res);
+  }
+  out_of_memory_jmp = NULL;
+  free(source->line);
+  free(source);
+  return found;
+}
+
+/* Return the next line without its line end, or NULL at the end of the
+   input and on error. Sets errno like p3_read_line(). */
+static char *
+read_source_line(record_source *source)
+{
+  if (NULL != source->file) {
+    return p3_read_line(source->file);
+  }
+  return read_string_line(source);
+}
+
+/* read_source_line() for a string. The line is copied, because
+   read_record() changes it. */
+static char *
+read_string_line(record_source *source)
+{
+  const char *start = *source->text;
+  size_t len, new_size;
+  char *new_line;
+
+  errno = 0;
+  if ('\0' == *start) {
+    return NULL;
+  }
+  len = strcspn(start, "\n");
+  /* Line lengths are kept in an int, see p3_read_line() */
+  if (len >= (size_t) INT_MAX - 1) {
+    errno = EOVERFLOW;
+    return NULL;
+  }
+  if (len >= source->line_size) {
+    new_size = len + 1;
+    if (new_size < 1024) {
+      new_size = 1024;
+    }
+    new_line = (char *) realloc(source->line, new_size);
+    if (NULL == new_line) {
+      errno = ENOMEM;
+      return NULL;
+    }
+    source->line = new_line;
+    source->line_size = new_size;
+  }
+  memcpy(source->line, start, len);
+  source->line[len] = '\0';
+
+  *source->text = start + len;
+  if ('\n' == start[len]) {
+    *source->text = start + len + 1;
+    if (len > 0 && '\r' == source->line[len - 1]) {
+      source->line[len - 1] = '\0';
+    }
+  }
+  return source->line;
+}
+
+/* Reads one record for read_boulder_record() and
+   read_boulder_record_from_string(). */
+static int
+read_record(record_source *source,
+            const int *strict_tags,
+            int   echo_output, /* should be echo_input */
+            const p3_file_type file_type,
+            p3_global_settings *pa, 
+            seq_args *sa, 
+            pr_append_str *glob_err,  /* Really should be called fatal_parse_err */
+            pr_append_str *nonfatal_parse_err,
+            pr_append_str *warnings,
+            read_boulder_record_results *res) 
+{
   int line_len;
   int tag_len, datum_len;
   int data_found = 0;
@@ -218,14 +362,14 @@ read_boulder_record(FILE *file_input,
   non_fatal_err = nonfatal_parse_err;
 
   /* Undo the picking flags that a check_primers record set */
-  if (saved_pick_valid && file_type != settings) {
-    pa->pick_left_primer = saved_pick_left;
-    pa->pick_right_primer = saved_pick_right;
-    pa->pick_internal_oligo = saved_pick_intl;
-    saved_pick_valid = 0;
+  if (pa->saved_pick_valid && file_type != settings) {
+    pa->pick_left_primer = pa->saved_pick_left;
+    pa->pick_right_primer = pa->saved_pick_right;
+    pa->pick_internal_oligo = pa->saved_pick_intl;
+    pa->saved_pick_valid = 0;
   }
 
-  while (((s = p3_read_line(file_input)) != NULL) && (strcmp(s,"="))) {
+  while (((s = read_source_line(source)) != NULL) && (strcmp(s,"="))) {
     /* If we are reading from a settings file, then skip every 
        line except those beginning "PRIMER_" or "P3_FILE_ID".
        Hint: strncmp returns 0 if both strings are equal */
@@ -664,7 +808,7 @@ read_boulder_record(FILE *file_input,
           thal_restore_default_values();
           continue;
         }
-        /* p3_read_line() has already removed the line end. */
+        /* read_source_line() has already removed the line end. */
         thermodynamic_params_path = (char*) _rb_safe_malloc(datum_len + 1);
         strcpy(thermodynamic_params_path, datum);
 
@@ -837,10 +981,13 @@ read_boulder_record(FILE *file_input,
         pr_append_new_chunk(glob_err, "Unrecognized tag: ");
         pr_append(glob_err, s);
      }
-  }  /* while ((s = p3_read_line(stdin)) != NULL && strcmp(s,"=")) { */
+  }  /* while ((s = read_source_line(source)) != NULL && strcmp(s,"=")) { */
 
   /* Check if the record was terminated by "=" */
   if (NULL == s) { /* End of file or read error. */
+    free(task_tmp);
+    free(repeat_file_path);
+    free(int_repeat_file_path);
     if (read_line_error(glob_err, NULL)) {
       return 1;
     }
@@ -869,10 +1016,10 @@ read_boulder_record(FILE *file_input,
      a settings file. The user's flags are restored at the start of
      the next record. */
   if (pa->primer_task == check_primers) {
-    saved_pick_left = pa->pick_left_primer;
-    saved_pick_right = pa->pick_right_primer;
-    saved_pick_intl = pa->pick_internal_oligo;
-    saved_pick_valid = 1;
+    pa->saved_pick_left = pa->pick_left_primer;
+    pa->saved_pick_right = pa->pick_right_primer;
+    pa->saved_pick_intl = pa->pick_internal_oligo;
+    pa->saved_pick_valid = 1;
     pa->pick_left_primer = (sa->left_input != NULL);
     pa->pick_right_primer = (sa->right_input != NULL);
     pa->pick_internal_oligo = (sa->internal_input != NULL);
@@ -881,7 +1028,7 @@ read_boulder_record(FILE *file_input,
   /* 
    * WARNING: read_and_create_seq_lib uses p3_read_line, so repeat
    * library files cannot be read inside the 
-   * while ((s = p3_read_line(stdin))...) loop above.
+   * while ((s = read_source_line(source))...) loop above.
    *
    * FIX ME, in fact the reading
    * of the library contents probably belongs inside
@@ -1564,6 +1711,9 @@ read_line_error(pr_append_str *err, const char *file_name)
 static void
 out_of_memory_error() 
 {
+  if (NULL != out_of_memory_jmp) {
+    longjmp(*out_of_memory_jmp, 1);
+  }
   fprintf(stderr, "out of memory in read_boulder\n");
   exit(P3_EXIT_OUT_OF_MEMORY);
 }
